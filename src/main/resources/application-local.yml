@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    # If you use the docker-compose.yml provided alongside this file, these
+    # defaults match it exactly - no changes needed.
+    # If you installed MySQL yourself instead, update host/port/db name below.
+    url: jdbc:mysql://localhost:3306/tasktodo_dev?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: ${DB_USERNAME:tasktodo_app}
+    password: ${DB_PASSWORD:changeme_local_only}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    database-platform: org.hibernate.dialect.MySQLDialect
+
+# Never commit a real password here. ${DB_PASSWORD:changeme_local_only} means:
+# "use the DB_PASSWORD environment variable if it's set, otherwise fall back
+# to changeme_local_only" - which is fine for a throwaway local dev database
+# but must NOT be reused anywhere real.

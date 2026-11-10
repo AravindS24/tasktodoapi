@@ -1,0 +1,22 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: tasktodo-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root_local_only
+      MYSQL_DATABASE: tasktodo_dev
+      MYSQL_USER: tasktodo_app
+      MYSQL_PASSWORD: changeme_local_only
+    ports:
+      - "3306:3306"
+    volumes:
+      - tasktodo_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot_local_only"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  tasktodo_mysql_data:

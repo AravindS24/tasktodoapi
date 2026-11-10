@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: tasktodo-api
+
+  # Which profile runs by default when you start the app with no -D flag.
+  # Sprint 1-2: local. Sprint 3: switch to "prod" (RDS) via an environment
+  # variable on Elastic Beanstalk instead of editing this file.
+  profiles:
+    active: local
+
+  jpa:
+    hibernate:
+      # 'update' is convenient for local development (auto-creates/updates
+      # tables from your @Entity classes). Do NOT use 'update' or 'create'
+      # against a shared/production database later - switch to 'validate'
+      # once you introduce a migration tool (e.g. Flyway) in a later sprint.
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+server:
+  port: 8080
+
+# Swagger UI will be reachable at http://localhost:8080/swagger-ui/index.html
+springdoc:
+  swagger-ui:
+    path: /swagger-ui/index.html
+  api-docs:
+    path: /v3/api-docs
+
+# Basic actuator health endpoint so you can verify the app started correctly:
+# http://localhost:8080/actuator/health
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

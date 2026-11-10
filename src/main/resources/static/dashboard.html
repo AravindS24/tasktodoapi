@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task API Status</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --ink: #1c2330; --muted: #5d6778; --line: #e1e5ec;
+    --ok: #137a3f; --ok-bg: #e3f4ea; --warn: #8a5a00; --warn-bg: #fdf0d2;
+    --bad: #b3261e; --bad-bg: #fbe4e2; --accent: #2a4d8f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161d; --card: #1b212b; --ink: #e8ecf3; --muted: #9aa6b8; --line: #2c3544;
+      --ok: #5fd08a; --ok-bg: #16301f; --warn: #f0c35c; --warn-bg: #3a2f10;
+      --bad: #ff8a80; --bad-bg: #3d1a18; --accent: #8fb0f0;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin: 0; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin-bottom: 16px; }
+  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 26px; font-weight: 650; margin-top: 4px; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 650; }
+  .b-ok { background: var(--ok-bg); color: var(--ok); }
+  .b-warn { background: var(--warn-bg); color: var(--warn); }
+  .b-bad { background: var(--bad-bg); color: var(--bad); }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .section { margin-bottom: 16px; }
+  .bar-row { display: grid; grid-template-columns: 150px 1fr 36px; align-items: center; gap: 10px; margin: 8px 0; }
+  .track { background: var(--line); border-radius: 6px; height: 14px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 6px; min-width: 0; transition: width .4s; }
+  .f-ok { background: var(--ok); } .f-warn { background: var(--warn); } .f-bad { background: var(--bad); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  tbody tr.run { cursor: pointer; }
+  tbody tr.run:hover { background: var(--bg); }
+  .scroll { overflow-x: auto; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button { font: inherit; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line);
+           background: var(--card); color: var(--ink); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+  #banner { margin: 10px 0 0; font-size: 14px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  @media (max-width: 560px) { .bar-row { grid-template-columns: 110px 1fr 30px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Task/Todo Manager API: Status</h1>
+      <div class="sub">Live view of API health and data translation (sync) runs &middot; <span id="updated">not loaded yet</span></div>
+    </div>
+    <button id="refresh" class="primary" type="button">Refresh</button>
+  </header>
+
+  <div class="grid">
+    <div class="card"><div class="label">API</div><div class="big" id="apiState">&hellip;</div></div>
+    <div class="card"><div class="label">Database</div><div class="big" id="dbState">&hellip;</div></div>
+    <div class="card"><div class="label">Tasks stored</div><div class="big" id="taskCount">&hellip;</div></div>
+    <div class="card"><div class="label">Sync runs</div><div class="big" id="runCount">&hellip;</div></div>
+  </div>
+
+  <div class="card section">
+    <h2>Sync outcomes</h2>
+    <div id="bars"></div>
+    <p class="note" id="lastSync"></p>
+  </div>
+
+  <div class="card section">
+    <h2>Run a sample sync</h2>
+    <div class="actions">
+      <button type="button" data-sample="good">All records valid</button>
+      <button type="button" data-sample="partial">Some records invalid</button>
+      <button type="button" data-sample="bad">All records invalid</button>
+    </div>
+    <p class="note">Each button sends a small batch to <code>POST /sync</code>. Valid records are transformed and loaded as tasks; invalid ones are rejected with an error code.</p>
+    <div id="banner"></div>
+  </div>
+
+  <div class="card section">
+    <h2>Recent sync runs <span class="sub">(click a row for details)</span></h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>#</th><th>Time</th><th>Source</th><th>Total</th><th>Loaded</th><th>Rejected</th><th>Outcome</th><th>Code</th></tr></thead>
+        <tbody id="runs"></tbody>
+      </table>
+    </div>
+    <div id="runsEmpty" class="empty" hidden>No sync runs yet. Try one of the sample buttons above.</div>
+  </div>
+
+  <div class="card section" id="detailCard" hidden>
+    <h2 id="detailTitle">Run details</h2>
+    <p id="detailMsg" class="note"></p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Record #</th><th>Source ID</th><th>Error code</th><th>Reason</th></tr></thead>
+        <tbody id="errors"></tbody>
+      </table>
+    </div>
+    <div id="errorsEmpty" class="empty" hidden>No rejected records in this run.</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var SAMPLES = {
+    good: { source: "demo-source", records: [
+      { sourceId: "SRC-101", name: "Review sprint plan", details: "Check Sprint 2 scope", state: "open", due: "11/02/2026" },
+      { sourceId: "SRC-102", name: "Write unit tests", details: "Service layer", state: "in progress", due: "11/05/2026" },
+      { sourceId: "SRC-103", name: "Deploy to AWS", details: "", state: "done", due: "11/17/2026" } ] },
+    partial: { source: "demo-source", records: [
+      { sourceId: "SRC-201", name: "Update ERD", details: "Add sync tables", state: "open", due: "11/03/2026" },
+      { sourceId: "SRC-202", name: "Fix login bug", details: "", state: "banana", due: "11/04/2026" },
+      { sourceId: "SRC-203", name: "Prepare demo video", details: "", state: "active", due: "13/45/2026" },
+      { sourceId: "SRC-204", name: "Email advisor", details: "Status update", state: "done", due: "10/30/2026" } ] },
+    bad: { source: "demo-source", records: [
+      { sourceId: "SRC-301", name: "", details: "No name", state: "open", due: "11/10/2026" },
+      { sourceId: "SRC-302", name: "Unknown state", details: "", state: "???", due: "11/11/2026" },
+      { name: "Missing source id", details: "", state: "open", due: "11/12/2026" } ] }
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text !== undefined && text !== null) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function outcomeBadge(outcome) {
+    var map = { SUCCESS: ["Success", "b-ok"], PARTIAL_SUCCESS: ["Partial success", "b-warn"], ERROR: ["Error", "b-bad"] };
+    var m = map[outcome] || [outcome, "b-warn"];
+    return el("span", m[0], "badge " + m[1]);
+  }
+  function stateBadge(value) {
+    return el("span", value, "badge " + (value === "UP" ? "b-ok" : "b-bad"));
+  }
+  function fmt(t) { var d = new Date(t); return isNaN(d) ? String(t) : d.toLocaleString(); }
+
+  function getJson(path) {
+    return fetch(path).then(function (r) {
+      if (!r.ok) throw new Error(path + " returned " + r.status);
+      return r.json();
+    });
+  }
+
+  function renderStatus(s) {
+    var api = $("apiState"); clear(api); api.appendChild(stateBadge(s.api));
+    var db = $("dbState"); clear(db); db.appendChild(stateBadge(s.database));
+    $("taskCount").textContent = s.taskCount === undefined ? "-" : s.taskCount;
+    var sync = s.sync || { totalRuns: 0, success: 0, partialSuccess: 0, error: 0 };
+    $("runCount").textContent = sync.totalRuns;
+
+    var bars = $("bars"); clear(bars);
+    var rows = [["Success", sync.success, "f-ok"], ["Partial success", sync.partialSuccess, "f-warn"], ["Error", sync.error, "f-bad"]];
+    var max = Math.max(1, sync.success, sync.partialSuccess, sync.error);
+    rows.forEach(function (r) {
+      var row = el("div", null, "bar-row");
+      var track = el("div", null, "track");
+      var fill = el("div", null, "fill " + r[2]);
+      fill.style.width = (r[1] / max * 100) + "%";
+      track.appendChild(fill);
+      row.appendChild(el("div", r[0]));
+      row.appendChild(track);
+      row.appendChild(el("div", String(r[1])));
+      bars.appendChild(row);
+    });
+
+    var last = s.lastSync;
+    $("lastSync").textContent = last
+      ? "Last run #" + last.id + " at " + fmt(last.runAt) + ": " + last.loaded + " of " + last.total + " records loaded (" + last.outcome.replace("_", " ").toLowerCase() + ")."
+      : "No sync has run yet.";
+  }
+
+  function renderRuns(list) {
+    var body = $("runs"); clear(body);
+    $("runsEmpty").hidden = list.length > 0;
+    list.forEach(function (run) {
+      var tr = el("tr", null, "run");
+      tr.appendChild(el("td", String(run.id)));
+      tr.appendChild(el("td", fmt(run.runAt)));
+      tr.appendChild(el("td", run.source));
+      tr.appendChild(el("td", String(run.totalRecords)));
+      tr.appendChild(el("td", String(run.loadedRecords)));
+      tr.appendChild(el("td", String(run.failedRecords)));
+      var td = el("td"); td.appendChild(outcomeBadge(run.outcome)); tr.appendChild(td);
+      tr.appendChild(el("td", run.errorCode || "-"));
+      tr.addEventListener("click", function () { showDetail(run.id); });
+      body.appendChild(tr);
+    });
+  }
+
+  function showDetail(id) {
+    getJson("/sync/logs/" + id).then(function (run) {
+      $("detailCard").hidden = false;
+      $("detailTitle").textContent = "Run #" + run.id + " details";
+      $("detailMsg").textContent = run.message + (run.errorCode ? " (error code " + run.errorCode + ")" : "");
+      var body = $("errors"); clear(body);
+      $("errorsEmpty").hidden = run.errors.length > 0;
+      run.errors.forEach(function (e) {
+        var tr = el("tr");
+        tr.appendChild(el("td", String(e.recordIndex)));
+        tr.appendChild(el("td", e.sourceId || "(missing)"));
+        tr.appendChild(el("td", e.errorCode));
+        tr.appendChild(el("td", e.errorMessage));
+        body.appendChild(tr);
+      });
+      $("detailCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }).catch(function (err) { banner(err.message, true); });
+  }
+
+  function banner(text, isError) {
+    var b = $("banner"); clear(b);
+    b.appendChild(el("span", text, "badge " + (isError ? "b-bad" : "b-ok")));
+  }
+
+  function load() {
+    return Promise.all([getJson("/status"), getJson("/sync/logs")]).then(function (res) {
+      renderStatus(res[0]);
+      renderRuns(res[1]);
+      $("updated").textContent = "updated " + new Date().toLocaleTimeString();
+    }).catch(function () {
+      var api = $("apiState"); clear(api); api.appendChild(stateBadge("DOWN"));
+      $("updated").textContent = "cannot reach the API";
+    });
+  }
+
+  function runSample(name) {
+    fetch("/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(SAMPLES[name]) })
+      .then(function (r) { return r.json().then(function (body) { return { status: r.status, body: body }; }); })
+      .then(function (res) {
+        var ok = res.status === 200;
+        banner("HTTP " + res.status + ": " + (res.body.message || res.body.error || "done"), !ok && res.status !== 207);
+        return load();
+      })
+      .catch(function () { banner("Could not reach the API", true); });
+  }
+
+  $("refresh").addEventListener("click", load);
+  Array.prototype.forEach.call(document.querySelectorAll("[data-sample]"), function (btn) {
+    btn.addEventListener("click", function () { runSample(btn.getAttribute("data-sample")); });
+  });
+  load();
+  setInterval(load, 15000);
+})();
+</script>
+</body>
+</html>
